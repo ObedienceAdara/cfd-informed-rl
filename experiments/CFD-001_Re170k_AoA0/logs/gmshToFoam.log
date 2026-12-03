@@ -1,0 +1,78 @@
+/*---------------------------------------------------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  14
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+Build  : 14-a4867fc914c1
+Exec   : gmshToFoam naca0012_baseline.msh
+Date   : Dec 03 2026
+Time   : 12:49:24
+Host   : "DESKTOP-FH9IF40"
+PID    : 20955
+I/O    : uncollated
+Case   : /home/obedienceadara/projects/cfd-informed-rl/experiments/CFD-001_Re170k_AoA0
+nProcs : 1
+sigFpe : Enabling floating point exception trapping (FOAM_SIGFPE).
+fileModificationChecking : Monitoring run-time modified files using timeStampMaster (fileModificationSkew 10)
+allowSystemOperations : Allowing user-supplied system call operations
+
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+Create time
+
+Starting to read mesh format at line 2
+Read format version 2.2  ascii 0
+
+Starting to read physical names at line 5
+Physical names:6
+    Surface 1	inlet
+    Surface 2	outlet
+    Surface 3	farfield
+    Surface 4	airfoil
+    Surface 5	frontAndBack
+    Volume 6	fluid
+
+Starting to read points at line 14
+Vertices to be read:231636
+Vertices read:231636
+
+Starting to read cells at line 231653
+Cells to be read:635382
+
+Mapping region 5 to Foam patch 0
+Mapping region 3 to Foam patch 1
+Mapping region 2 to Foam patch 2
+Mapping region 1 to Foam patch 3
+Mapping region 4 to Foam patch 4
+Mapping region 6 to Foam cellZone 0
+Cells:
+    total:211410
+    hex  :19074
+    prism:192336
+    pyr  :0
+    tet  :0
+
+CellZones:
+Zone	Size
+    0	211410
+
+Skipping tag  at line 867038
+Patch 0 gets name frontAndBack
+Patch 1 gets name farfield
+Patch 2 gets name outlet
+Patch 3 gets name inlet
+Patch 4 gets name airfoil
+
+Finding faces of patch 0
+Finding faces of patch 1
+Finding faces of patch 2
+Finding faces of patch 3
+Finding faces of patch 4
+
+FaceZones:
+Zone	Size
+
+Writing zone 0 to cellZone fluid and cellSet
+End
+
