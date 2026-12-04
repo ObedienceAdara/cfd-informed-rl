@@ -1,0 +1,17 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| OpenFOAM Foundation 14                                                   |
+\*---------------------------------------------------------------------------*/
+
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      physicalProperties;
+}
+
+viscosityModel  constant;
+
+rho             1;
+
+nu              1.47e-05;

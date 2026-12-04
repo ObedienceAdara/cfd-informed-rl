@@ -39,3 +39,42 @@ timeFormat      general;
 timePrecision   6;
 
 runTimeModifiable true;
+
+
+// Aerodynamic force and moment coefficients
+
+functions
+{
+    forceCoeffs1
+    {
+        type            forceCoeffs;
+
+        libs            ("libforces.so");
+
+        patches         (airfoil);
+
+        rho             rhoInf;
+
+        rhoInf          1.0;
+
+        liftDir         (0 1 0);
+
+        dragDir         (1 0 0);
+
+        pitchAxis       (0 0 1);
+
+        CofR            (0.0625 0 0);
+
+        magUInf         10;
+
+        lRef            0.25;
+
+        Aref            0.25;
+
+        writeControl    timeStep;
+
+        writeInterval   1;
+
+        log             yes;
+    }
+}
