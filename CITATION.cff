@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: >-
+  If you use this repository, please cite it using the metadata below.
+  For the underlying aerodynamic methods and comparison data, also cite
+  the relevant original publications listed in README.md.
+title: "CFD-Informed Reinforcement Learning for Active Flow Separation Control"
+type: software
+authors:
+  - family-names: "Adara"
+    given-names: "Obedience"
+abstract: >-
+  Research repository for investigating CFD-informed active flow separation
+  control on a NACA 0012 airfoil. The current public contents document and
+  exercise a Gmsh-to-OpenFOAM unforced CFD baseline at approximately
+  Reynolds number 170,000. The repository does not yet contain a validated
+  aerodynamic baseline, implemented actuator, reinforcement-learning
+  environment, or trained policy.
+repository-code: "https://github.com/ObedienceAdara/cfd-informed-rl"
+license: "Apache-2.0"
+keywords:
+  - computational fluid dynamics
+  - external aerodynamics
+  - NACA 0012
+  - flow separation
+  - synthetic jets
+  - reinforcement learning
+  - OpenFOAM
+  - Gmsh
