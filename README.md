@@ -1,0 +1,279 @@
+# CFD-Informed Reinforcement Learning for Active Flow Separation Control
+
+An investigation into CFD-informed active flow control over a NACA 0012 airfoil, with the longer-term goal of evaluating whether a reinforcement-learning controller can delay flow separation without sacrificing aerodynamic performance.
+
+> **Current status — CFD baseline exercised; convergence unresolved.** The geometry → mesh → OpenFOAM workflow has been run and its outputs inspected. The committed CFD-001 case is a diagnostic baseline attempt, not a validated aerodynamic result. No active-flow-control actuator, controlled-flow case, surrogate environment, RL environment or trained policy is implemented yet.
+
+**Research question:** Can a reinforcement-learning agent learn to delay aerodynamic flow separation using active flow control, while maintaining or improving aerodynamic efficiency?
+
+**Portfolio research record:** [CFD-Informed Reinforcement Learning for Active Flow Separation Control](https://obedienceadara.vercel.app/research/cfd-informed-rl-flow-separation) · **Repository:** [ObedienceAdara/cfd-informed-rl](https://github.com/ObedienceAdara/cfd-informed-rl)
+
+---
+
+## 1. Current technical scope
+
+The current implemented work is the unforced CFD foundation:
+
+1. Prepare and inspect a nominal NACA 0012 airfoil geometry in FreeCAD.
+2. Define the external-flow domain, local refinement and boundary-layer mesh in Gmsh.
+3. Convert the mesh into an OpenFOAM case and configure the physical properties, boundary conditions and solver.
+4. Run a laminar, steady-state SIMPLE calculation and record aerodynamic force coefficients.
+5. Generate velocity, pressure, vorticity and wall-shear-stress outputs for inspection in ParaView.
+6. Examine mesh quality, solver residuals and coefficient histories before accepting any baseline.
+
+The active-control and reinforcement-learning stages are planned research, not completed implementation. The eventual control concept is an idealised synthetic-jet input; it is not yet a plasma-discharge or actuator-physics model.
+
+## 2. CFD-001 reference condition
+
+| Parameter | Value |
+|---|---:|
+| Airfoil | NACA 0012 |
+| Chord, `c` | 0.25 m (250 mm) |
+| Spanwise extrusion | 1.0 m (one cell; 2D `empty` front/back patches) |
+| Freestream speed, `U∞` | 10 m/s |
+| Kinematic viscosity, `ν` | 1.47 × 10⁻⁵ m²/s |
+| Chord Reynolds number, `Re_c = U∞c/ν` | ≈ 170,068 (≈ 1.70 × 10⁵) |
+| Angle of attack | 0° |
+| Density used in the case | 1 kg/m³ |
+| Solver | OpenFOAM Foundation 14 `incompressibleFluid` |
+| Momentum-transport model | Laminar |
+| Discretisation / pressure–velocity coupling | `steadyState` / SIMPLE |
+
+The Reynolds number is calculated from the committed chord, freestream velocity and kinematic viscosity. The reference area is `A_ref = 0.25 m²` (0.25 m chord × 1.0 m span), the reference chord is 0.25 m, and the pitching-moment reference point is at quarter chord: `(0.0625, 0, 0) m`.
+
+### Computational domain
+
+The mesh bounding box recorded by OpenFOAM is:
+
+- `x = −2.5 m` to `5.25 m`
+- `y = −2.5 m` to `2.5 m`
+- `z = 0 m` to `1 m`
+
+This is approximately 10 chord lengths upstream of the leading edge, 20 chord lengths downstream of the trailing edge, and 10 chord lengths above and below the chord line.
+
+### Boundary conditions
+
+The imported mesh contains `inlet`, `outlet`, `farfield`, `airfoil` and `frontAndBack` patches. In the committed initial fields:
+
+- `U`: freestream `(10 0 0)` on inlet, outlet and farfield; `noSlip` on the airfoil; `empty` on front/back.
+- `p`: `freestreamPressure` on inlet, outlet and farfield; `zeroGradient` on the airfoil; `empty` on front/back.
+
+These are the boundary conditions in the committed `0/U` and `0/p` files; any later case change should be documented against the actual run configuration.
+
+## 3. Geometry and mesh
+
+Geometry and mesh-generation files are under [`geometry/`](geometry/):
+
+- `NACA0012_250mm.step` — FreeCAD-exported airfoil geometry.
+- `naca0012_baseline.geo` — Gmsh baseline geometry and mesh definition.
+- `naca0012.geo` — an additional Gmsh variant with different wake refinement and boundary-layer settings.
+- `naca0012_baseline.msh` — ASCII Gmsh MSH 2.2 mesh. The same mesh is also stored in the CFD case directory.
+
+The Gmsh definitions use cosine spacing along the NACA 0012 profile, local leading-edge/trailing-edge and wake refinement, and a boundary-layer field. The scripts are not identical: `naca0012_baseline.geo` specifies a 0.008 m wake size and 30 boundary-layer layers, whereas `naca0012.geo` specifies a 0.004 m wake size and 20 layers. Do not treat these definitions as interchangeable or assume either one generated a particular result without recording the mesh provenance.
+
+### Imported mesh statistics
+
+| Metric | Recorded value |
+|---|---:|
+| Points | 231,636 |
+| Volume cells | 211,410 |
+| Hexahedra | 19,074 |
+| Prisms | 192,336 |
+| Internal faces | 326,076 |
+| Connected fluid regions | 1 |
+| Maximum aspect ratio | 32.7262 |
+| Maximum skewness | 0.6700 |
+| Maximum non-orthogonality | 71.2498° |
+
+### Mesh-quality status
+
+`checkMesh -allGeometry -allTopology` passed topology and most geometry checks, but the committed log ends with **`Failed 1 mesh checks`**. It reports:
+
+- One face above the 70° severe non-orthogonality threshold (maximum 71.2498°).
+- Six faces with interpolation weight below 0.05 (minimum 0.035409).
+- The VTK diagnostic exports place the flagged faces in the trailing-edge / immediate wake region.
+
+The mesh is usable for diagnosing the case, but it is not quality-cleared. The local defects and their influence on the aerodynamic outputs still need to be investigated. See [`checkMesh_afterPatch.log`](experiments/CFD-001_Re170k_AoA0/logs/checkMesh_afterPatch.log), [`lowWeightFaces.vtk`](experiments/CFD-001_Re170k_AoA0/postProcessing/checkMesh/constant/lowWeightFaces.vtk) and [`nonOrthoFaces.vtk`](experiments/CFD-001_Re170k_AoA0/postProcessing/checkMesh/constant/nonOrthoFaces.vtk).
+
+## 4. Solver setup and recorded run
+
+The CFD case is [`experiments/CFD-001_Re170k_AoA0/`](experiments/CFD-001_Re170k_AoA0/). Its committed setup uses:
+
+- OpenFOAM Foundation 14, launched with `foamRun -solver incompressibleFluid`.
+- Constant density and kinematic viscosity (`rho = 1`, `nu = 1.47e-05`).
+- Laminar momentum transport.
+- `ddtSchemes { default steadyState; }` and SIMPLE pressure–velocity coupling.
+- Linear solver settings and SIMPLE residual-control targets in `system/fvSolution`.
+- Force coefficients on the `airfoil` patch, with lift direction +Y, drag direction +X, pitch axis +Z, `magUInf = 10`, `lRef = 0.25`, `Aref = 0.25` and quarter-chord `CofR = (0.0625 0 0)`.
+
+**Important:** the `Time = 0 … 1000` labels in this case are steady-state iteration indices / pseudo-time values, not 1,000 seconds of a physically transient simulation. The `steadyState` discretisation does not resolve time-dependent vortex shedding.
+
+The committed `controlDict` sets `endTime = 1000`, writes volume fields every 100 iterations, and writes force coefficients every iteration. The run log ends normally at iteration 1,000, but reaching the configured limit is run completion—not proof of convergence.
+
+## 5. Recorded aerodynamic results — diagnostic only
+
+The committed [`forceCoeffs.dat`](experiments/CFD-001_Re170k_AoA0/postProcessing/forceCoeffs1/0/forceCoeffs.dat) contains 1,001 records, from iteration 0 through iteration 1,000. Its data columns are iteration, `Cm`, `Cd`, `Cl`, `Cl(f)` and `Cl(r)`.
+
+### Last recorded iteration
+
+| Coefficient | Value at iteration 1,000 |
+|---|---:|
+| Drag, `Cd` | 0.0173457 |
+| Lift, `Cl` | 0.1220468 |
+| Pitching moment, `Cm` | 0.0510777 |
+
+These are the final values written by the unconverged run. They are **not accepted baseline coefficients** and must not be presented as validated or converged aerodynamic performance.
+
+### Last-100-iteration statistics
+
+The following descriptive statistics are recomputed from the 100 records at iterations 901–1,000. Standard deviations are population standard deviations over those records; they are not confidence intervals.
+
+| Coefficient | Mean (901–1,000) | Standard deviation | Minimum | Maximum |
+|---|---:|---:|---:|---:|
+| `Cd` | 0.017194 | 0.001068 | 0.015095 | 0.019172 |
+| `Cl` | 0.059802 | 0.048910 | 0.000556 | 0.161812 |
+| `Cm` | 0.028261 | 0.029670 | −0.005749 | 0.088803 |
+
+The lift and pitching-moment histories are especially unsettled. For a symmetric NACA 0012 at zero incidence with symmetric geometry and boundary conditions, near-zero lift and quarter-chord pitching moment are expected for a symmetric solution. The non-zero, changing values are a discrepancy to investigate—not evidence of a particular physical or numerical cause. The cause has not been isolated.
+
+![Drag coefficient history from CFD-001](experiments/CFD-001_Re170k_AoA0/diagnostics/Cd_history.png)
+
+![Lift coefficient history from CFD-001](experiments/CFD-001_Re170k_AoA0/diagnostics/Cl_history.png)
+
+![Pitching-moment coefficient history from CFD-001](experiments/CFD-001_Re170k_AoA0/diagnostics/Cm_history.png)
+
+### Solver diagnostics at iteration 1,000
+
+Selected final linear-solver residuals from [`CFD-001.log`](experiments/CFD-001_Re170k_AoA0/logs/CFD-001.log):
+
+| Equation solve | Initial residual | Final residual |
+|---|---:|---:|
+| `Ux` | 2.0081 × 10⁻³ | 1.6448 × 10⁻⁴ |
+| `Uy` | 1.6098 × 10⁻² | 1.3328 × 10⁻³ |
+| First pressure solve | 1.0109 × 10⁻¹ | 7.9493 × 10⁻³ |
+| Second pressure solve | 9.3979 × 10⁻³ | 6.4348 × 10⁻⁴ |
+
+Continuity errors at the same iteration were `sum local = 9.1773 × 10⁻⁵`, `global = 6.7306 × 10⁻⁷` and `cumulative = 6.3577 × 10⁻⁴`. A small signed global error alone does not establish convergence; it must be considered with local/cumulative errors, equation residuals and the aerodynamic histories.
+
+**Baseline acceptance is therefore still open.** The force coefficients are not stationary over the final observation window, lift and moment remain asymmetric at nominal zero incidence, and the mesh check has unresolved warnings.
+
+## 6. Flow-field outputs
+
+The experiment stores velocity (`U`), pressure (`p`), face flux (`phi`), vorticity and wall-shear-stress outputs at selected iteration directories. The case also contains:
+
+- `postProcessing/forceCoeffs1/0/forceCoeffs.dat` — integrated force and moment coefficient history.
+- `postProcessing/wallShearStress/0/wallShearStress.dat` — wall-shear-stress patch statistics.
+- `diagnostics/` — coefficient-history plots.
+- `postProcessing/checkMesh/constant/` — VTK exports for flagged mesh regions.
+
+The fields have been opened and inspected in ParaView. This demonstrates that the case can be visualised; it does not establish mesh independence, solver convergence or agreement with experiment. Wall-shear-stress output exists, but a verified separation point, reattachment point or separated-region metric has not yet been extracted.
+
+## 7. Reproducing the current case
+
+### Requirements
+
+- Linux or WSL with **OpenFOAM Foundation 14** installed and its environment sourced.
+- **Gmsh 4.15.2** if regenerating the mesh from the geometry definitions.
+- **Python 3**, NumPy and Matplotlib for the coefficient plotting script.
+- ParaView for flow-field inspection.
+
+Source the OpenFOAM environment using the path appropriate to your installation. For example, an installation under `/opt/openfoam14` commonly uses:
+
+```bash
+source /opt/openfoam14/etc/bashrc
+```
+
+### Check the committed mesh
+
+From the repository root:
+
+```bash
+cd experiments/CFD-001_Re170k_AoA0
+checkMesh -allGeometry -allTopology
+```
+
+The current committed mesh is expected to reproduce the warnings documented above. Do not interpret the presence of a completed `checkMesh` log as a clean mesh check.
+
+### Run the current solver configuration
+
+From the case directory:
+
+```bash
+foamRun -solver incompressibleFluid
+```
+
+This executes the committed laminar steady-state configuration up to its configured iteration limit. It is included to reproduce the diagnostic run, **not** as a validated production recipe. Do not assume that a run ending at iteration 1,000 has converged. Preserve the solver log and force-coefficient history when changing the case.
+
+### Recreate the coefficient plots
+
+From the repository root:
+
+```bash
+python3 src/postprocess/plot_force_coeffs.py experiments/CFD-001_Re170k_AoA0
+```
+
+The script reads `postProcessing/forceCoeffs1/0/forceCoeffs.dat` and writes `Cd_history.png`, `Cl_history.png` and `Cm_history.png` under the case's `diagnostics/` directory. Install NumPy and Matplotlib in the active Python environment if they are not already available.
+
+### Inspect in ParaView
+
+Open `experiments/CFD-001_Re170k_AoA0/CFD-001.foam` in ParaView and select the iteration directory to inspect the available fields. Use consistent colour ranges when comparing different iterations; otherwise visual differences can be misleading.
+
+## 8. Research decisions and next validation gates
+
+The next work should make the unforced CFD baseline defensible before introducing an actuator or learning algorithm.
+
+1. **Resolve the mesh warnings.** Locate and inspect the six low-interpolation-weight faces and the face above 70° non-orthogonality. Correct the local trailing-edge / wake mesh and repeat the full mesh checks.
+2. **Diagnose the zero-incidence asymmetry.** Compare geometry, mesh, boundary conditions, pressure and velocity fields across `y = 0`. Determine whether the asymmetry originates in setup, discretisation, convergence behaviour or the flow solution.
+3. **Establish the flow regime.** The current case is laminar and steady-state at `Re_c ≈ 1.70 × 10⁵`. Assess whether the research question requires transition-sensitive or turbulent modelling and whether the flow is inherently unsteady. Do not select a turbulence model merely to force a preferred coefficient.
+4. **Establish numerical sensitivity.** Run consistently defined coarse, medium and fine meshes. Compare `Cd`, `Cl`, `Cm`, surface pressure coefficient, wall-shear / skin-friction distribution and separation-related quantities.
+5. **Validate the baseline.** Select NACA 0012 reference data with appropriately matched Reynolds number, Mach number, transition, surface condition and boundary conditions. Report differences and limitations rather than claiming validation from visual agreement.
+6. **Define separation observables.** Establish a documented sign convention and robust separation/reattachment criterion from surface tangential wall shear, supported by pressure and flow-field evidence. Test sensitivity to mesh and physical model.
+7. **Implement the actuator independently of RL.** Define and verify a reproducible active-flow-control boundary condition and compare unforced, fixed/open-loop actuation and conventional feedback before training a policy.
+8. **Build the learning environment only after those gates.** Define state/observation extraction, bounded actions, control-update interval, reset behaviour, reward terms, episode termination and handling of failed CFD runs. Compare the learned policy against matched conventional baselines.
+
+### Candidate control formulation (not implemented)
+
+An idealised zero-net-mass-flux synthetic-jet command may be investigated in the form:
+
+\[u_j(t) = A_j \sin(2\pi f_j t)\]
+
+where `A_j` is the jet-velocity amplitude and `f_j` is the actuation frequency. This is a candidate boundary-condition input only. It does not resolve plasma discharge, actuator electrical/thermal dynamics or the full physical jet-generation mechanism. The observation vector, action bounds, reward and learning algorithm remain open design decisions.
+
+## 9. Related literature
+
+- Zong, H., van Pelt, T. and Kotsonis, M. (2018), [Airfoil flow separation control with plasma synthetic jets at moderate Reynolds number](https://doi.org/10.1007/s00348-018-2624-y), *Experiments in Fluids*, 59, 169. This study uses a **NACA 0015**, not NACA 0012. It motivates the synthetic-jet direction but is not a direct validation dataset for this geometry or CFD case.
+- McCroskey, W. J. (1987), [A critical assessment of wind tunnel results for the NACA 0012 airfoil](https://ntrs.nasa.gov/citations/19880002254), NASA-TM-100019. Useful background when selecting and interpreting NACA 0012 validation data; individual benchmark conditions still need to be matched to this case.
+
+## 10. Repository layout
+
+```text
+cfd-informed-rl/
+├── experiments/
+│   └── CFD-001_Re170k_AoA0/
+│       ├── 0/                  # initial fields
+│       ├── constant/           # physical properties and converted mesh
+│       ├── system/             # OpenFOAM solver and function-object setup
+│       ├── postProcessing/     # force, wall-shear and mesh diagnostics
+│       ├── diagnostics/        # coefficient plots
+│       └── logs/               # solver, mesh and conversion logs
+├── geometry/                   # STEP, Gmsh definitions and source mesh
+└── src/
+    └── postprocess/
+        └── plot_force_coeffs.py
+```
+
+## 11. Current limitations — explicit
+
+- CFD-001 did not establish steady-state convergence; it reached its configured 1,000-iteration limit.
+- The committed mesh check reports six low-interpolation-weight faces and one face above 70° non-orthogonality.
+- The zero-incidence lift and quarter-chord pitching-moment discrepancy remains unexplained.
+- No grid-independence study, accepted aerodynamic baseline or experimental validation is available.
+- The current model is a laminar, steady-state, nominally two-dimensional calculation; it does not establish transition or transient flow behaviour.
+- No quantitative separation or reattachment location has been validated.
+- No active-flow-control actuator, controlled-flow comparison, surrogate model, RL environment, trained agent or RL performance result is implemented.
+
+These limitations define the present development stage. They should be updated only when the corresponding evidence exists.
+
+## License
+
+This repository is distributed under the [Apache License 2.0](LICENSE).
