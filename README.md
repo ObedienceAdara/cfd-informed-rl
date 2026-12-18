@@ -183,6 +183,16 @@ Source the OpenFOAM environment using the path appropriate to your installation.
 source /opt/openfoam14/etc/bashrc
 ```
 
+### Reimporting a Gmsh mesh: restore OpenFOAM patch types
+
+After every `gmshToFoam` import, inspect `constant/polyMesh/boundary`. The Gmsh physical groups preserve patch names, but the OpenFOAM patch types must also be correct for this nominally 2D case. Before running the solver, confirm:
+
+- `frontAndBack` has `type empty;`
+- `airfoil` has `type wall;`
+- `inlet`, `outlet` and `farfield` have `type patch;`
+
+The corresponding `0/U` and `0/p` boundary entries must remain consistent: `empty` on `frontAndBack`, `noSlip` / `zeroGradient` on `airfoil`, and the configured freestream conditions on the external boundaries. Do not assume a regenerated mesh is ready for `foamRun` until these patch types have been checked. The committed CFD-001 `constant/polyMesh/boundary` file records the expected patch types.
+
 ### Check the committed mesh
 
 From the repository root:
