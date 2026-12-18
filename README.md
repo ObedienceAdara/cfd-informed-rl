@@ -239,11 +239,47 @@ An idealised zero-net-mass-flux synthetic-jet command may be investigated in the
 
 where `A_j` is the jet-velocity amplitude and `f_j` is the actuation frequency. This is a candidate boundary-condition input only. It does not resolve plasma discharge, actuator electrical/thermal dynamics or the full physical jet-generation mechanism. The observation vector, action bounds, reward and learning algorithm remain open design decisions.
 
-## 9. Related literature
+## 9. Literature and validation references
 
-- Zong, H., van Pelt, T. and Kotsonis, M. (2018), [Airfoil flow separation control with plasma synthetic jets at moderate Reynolds number](https://doi.org/10.1007/s00348-018-2624-y), *Experiments in Fluids*, 59, 169. This study uses a **NACA 0015**, not NACA 0012. It motivates the synthetic-jet direction but is not a direct validation dataset for this geometry or CFD case.
-- McCroskey, W. J. (1987), [A critical assessment of wind tunnel results for the NACA 0012 airfoil](https://ntrs.nasa.gov/citations/19880002254), NASA-TM-100019. Useful background when selecting and interpreting NACA 0012 validation data; individual benchmark conditions still need to be matched to this case.
+The references below serve different purposes. They are not interchangeable validation datasets, and the conditions must be checked before comparing numerical values.
 
+### 9.1 Low-Reynolds-number NACA 0012 flow physics
+
+Nguyen, L., Golubev, V., Mankbadi, R., Yakhina, G. and Roger, M. (2021). **Numerical Investigation of Tonal Trailing-Edge Noise Radiated by Low Reynolds Number Airfoils.** *Applied Sciences*, 11(5), 2257.  
+[https://doi.org/10.3390/app11052257](https://doi.org/10.3390/app11052257)
+
+**Why it is relevant:** the study includes NACA 0012 cases at zero angle of attack and (Re_c = 180{,}000). It reports transitional flow at zero incidence and trailing-edge wake-vortex activity. Its laminar-separation-bubble table reports a bubble extending approximately from (x/c = 0.70) to (0.96) on both the suction and pressure sides for its (Re_c = 180{,}000), zero-degree case.
+
+**How it should be used here:** use the nondimensional separation region, pressure/velocity behaviour and unsteady-flow observations as comparison points when diagnosing the present (Re_c \approx 170{,}068) case. Do not treat the reported bubble endpoints or frequencies as acceptance targets. The paper's high-fidelity ILES setup, freestream conditions and numerical resolution differ from this repository's current laminar, steady, 2D OpenFOAM case. The paper also compares 2D and 3D results and reports differences in the aft airfoil region where separation-driven fluctuations occur. It is evidence that a time-resolved check is warranted, not proof that the current solver setup will reproduce the paper.
+
+### 9.2 NACA 0012 validation framework and comparison data
+
+NASA Turbulence Modeling Resource (TMR). **2D NACA 0012 Airfoil Validation Case (2DN00).**  
+[https://tmbwg.github.io/turbmodels/naca0012_val.html](https://tmbwg.github.io/turbmodels/naca0012_val.html)
+
+**Why it is relevant:** the resource documents a recognised CFD validation workflow, nested grid families and experimental comparison data. It identifies lift, drag, surface pressure coefficient (C_p), and skin-friction coefficient (C_f) as quantities of interest, and provides (C_p(x/c)) and (C_f(x/c)) comparison material at zero angle of attack.
+
+**Important condition mismatch:** the TMR case is an essentially incompressible, predominantly fully turbulent NACA 0012 benchmark at (Re_c = 6 \times 10^6), with a recommended (M = 0.15) for compressible solvers. Its NACA 0012 definition is also slightly modified to obtain a sharp trailing edge, and its farfield is placed roughly 500 chords away. This repository uses (Re_c \approx 1.70 \times 10^5), a different NACA coordinate closure convention, and a much smaller farfield domain. The TMR case is therefore a methodological reference and a later high-Reynolds-number comparison—not a direct coefficient target for CFD-001.
+
+### 9.3 Active-flow-control motivation: plasma synthetic jets
+
+Zong, H., van Pelt, T. and Kotsonis, M. (2018). **Airfoil flow separation control with plasma synthetic jets at moderate Reynolds number.** *Experiments in Fluids*, 59, Article 169.  
+[https://doi.org/10.1007/s00348-018-2624-y](https://doi.org/10.1007/s00348-018-2624-y)
+
+**Why it is relevant:** this experimental study investigates plasma synthetic-jet actuators at (Re_c = 1.7 \times 10^5), close to the Reynolds-number range targeted by this project. It reports how actuation frequency and actuator/separation-point positioning affect separation control.
+
+**Important airfoil mismatch:** the experiment uses a **NACA 0015**, not a NACA 0012, and its reported control results are associated with high-incidence separated-flow cases. Use it to inform later actuator modelling, nondimensional actuation frequency, actuator placement and open-loop control experiments. Do not use its lift increments or stall-angle changes as direct predictions for the present NACA 0012 case.
+
+### 9.4 NACA 0012 experimental-data context
+
+McCroskey, W. J. (1987). **A Critical Assessment of Wind Tunnel Results for the NACA 0012 Airfoil.** NASA Technical Memorandum 100019.  
+[https://ntrs.nasa.gov/citations/19880002254](https://ntrs.nasa.gov/citations/19880002254)
+
+This report is useful background when selecting and interpreting experimental NACA 0012 datasets. Individual experiments still need to be screened for Reynolds number, Mach number, transition trips, surface condition, tunnel interference and dimensionality before their values are used for comparison.
+
+**Reference-use rule:** every comparison in a future validation report must state the source's airfoil definition, Reynolds number, Mach number, angle of attack, transition/roughness assumptions, dimensionality and numerical/experimental method. A similar Reynolds number alone does not make two datasets directly equivalent.
+
+Software citation metadata for this repository is provided in [CITATION.cff](CITATION.cff).
 ## 10. Repository layout
 
 ```text
