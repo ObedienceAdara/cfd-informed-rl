@@ -1,0 +1,4 @@
+
+# CFD verification and validation outputs
+runs/
+.venv/
