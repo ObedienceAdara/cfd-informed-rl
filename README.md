@@ -95,6 +95,70 @@ The Gmsh definitions use cosine spacing along the NACA 0012 profile, local leadi
 
 The mesh is usable for diagnosing the case, but it is not quality-cleared. The local defects and their influence on the aerodynamic outputs still need to be investigated. See [`checkMesh_afterPatch.log`](experiments/CFD-001_Re170k_AoA0/logs/checkMesh_afterPatch.log), [`lowWeightFaces.vtk`](experiments/CFD-001_Re170k_AoA0/postProcessing/checkMesh/constant/lowWeightFaces.vtk) and [`nonOrthoFaces.vtk`](experiments/CFD-001_Re170k_AoA0/postProcessing/checkMesh/constant/nonOrthoFaces.vtk).
 
+
+### Detailed trailing-edge mesh audit (28 December 2026)
+
+A follow-up forensic audit has examined the flagged faces without changing the production mesh or rerunning the CFD solver. The 28 December audit commit added diagnostic cell-centre fields, face/cell sets and VTK exports; it did **not** modify the production mesh geometry or addressing files (`points`, `faces`, `owner`, `neighbour`), the Gmsh geometry, or the CFD solution.
+
+#### Recorded mesh diagnostics
+
+The committed `checkMesh -allGeometry -allTopology` log reports:
+
+| Diagnostic | Result |
+|---|---:|
+| Minimum face interpolation-weight quality metric | 0.035409258 |
+| Average face interpolation-weight quality metric | 0.48816422 |
+| Faces below the 0.05 threshold | 6 |
+| Maximum non-orthogonality | 71.24981° |
+| Faces above 70° non-orthogonality | 1 |
+| Minimum face-volume ratio | 0.027531825 |
+| Average face-volume ratio | 0.95644075 |
+| Cells recorded in `twoInternalFacesCells` | 510 |
+
+The six flagged internal-face IDs are `21006`, `21062`, `21063`, `37856`, `37912` and `37913`. The separate maximum-non-orthogonality face is `326031`. The 510-cell set is a separate topology diagnostic and has not yet been shown to indicate defective cells.
+
+The six low-weight faces are clustered around the trailing edge. Their reconstructed face-centre locations are approximately:
+
+| Face IDs | x (m) | y (m) |
+|---|---:|---:|
+| 21006, 37856 | 0.250002 | ±0.0000148 |
+| 21062, 37912 | 0.251519 | ±0.0104544 |
+| 21063, 37913 | 0.251751 | ±0.0120522 |
+
+The locations are approximately mirrored about the airfoil centreline. Reconstructed owner-to-neighbour displacement vectors have absolute alignment with their face normals between approximately 0.9756 and 0.9995. This angle/alignment diagnostic alone does not explain the low face-weight metric: it does not measure how the face centre divides the projected distances from the two neighbouring cell centres.
+
+OpenFOAM's `writeCellCentres` post-processing function was used to create `1000/C` and its component fields. The `C` internal field contains 211,410 vectors, matching the mesh cell count. The face set files are retained under `constant/polyMesh/sets/`; corresponding visual exports are under `VTK/lowWeightFaces/` and `VTK/nonOrthoFaces/`.
+
+#### Important distinction: checkMesh metric vs finite-volume interpolation weight
+
+The OpenFOAM 14 source distinguishes two related quantities:
+
+- In `meshCheck::checkFaceWeights`, the mesh-quality check forms projected distances using the face-area vector \`Sf\`, face centre \`Cf\`, owner centre \`Co\` and neighbour centre \`Cn\`:
+
+  \`\`\`text
+  dOwn = mag(Sf & (Cf - Co))
+  dNei = mag(Sf & (Cn - Cf))
+  wCheck = min(dOwn, dNei) / (dOwn + dNei + vSmall)
+  \`\`\`
+
+- In `surfaceInterpolation::makeWeights`, the finite-volume interpolation field stores an owner/neighbour-oriented coefficient. For the ordinary, non-degenerate internal-face projection branch, this is \`dNei / (dOwn + dNei)\`.
+
+Consequently, for that ordinary branch, the checkMesh metric is approximately \`min(wFV, 1 - wFV)\`. It is a symmetric measure in the range 0–0.5, whereas the finite-volume interpolation coefficient is oriented by owner/neighbour ordering and lies between 0 and 1. The two should not be reported as though they were the same raw scalar field. The finite-volume implementation also contains a distance-based fallback for its degenerate-projection condition.
+
+This source-level distinction changes the interpretation of the earlier alignment result: a face can have a well-aligned owner-to-neighbour vector and still have a low checkMesh weight if the face centre lies close to one cell centre in the projected-distance measure.
+
+Source references: [OpenFOAM 14 mesh-quality implementation](https://github.com/OpenFOAM/OpenFOAM-14/blob/master/src/meshCheck/polyMeshCheck/polyMeshCheckQuality.C) and [OpenFOAM 14 finite-volume interpolation implementation](https://github.com/OpenFOAM/OpenFOAM-14/blob/master/src/finiteVolume/interpolation/surfaceInterpolation/surfaceInterpolation/surfaceInterpolation.C). The installed local source is being checked against these implementations, and an independent calculation from the case's actual mesh data is still pending. No per-face reproduced values are claimed in this README yet.
+
+#### Mesh provenance and boundary mapping
+
+A local comparison of the original and regenerated Gmsh MSH 2.2 files found 231,636 nodes and 635,382 elements in each. Node IDs and coordinates match exactly, and the element collections match when compared by element type, tags and canonical node connectivity. However, 540 element IDs are assigned to different node sets between the two files. This is an element-ID assignment difference; it is not evidence of a different overall element collection or topology. The original Gmsh generator version and full regeneration log are not available, so the historical reason for the ID reassignment is unresolved.
+
+The Gmsh physical groups also reconcile with the imported OpenFOAM boundary-patch face counts: `frontAndBack` 422,820; `farfield` 310; `outlet` 100; `inlet` 100; and `airfoil` 642 (423,972 boundary faces in total).
+
+#### Current audit gate
+
+The immediate task is to verify the installed Foundation 14 source, independently reproduce the checkMesh metric for all six face IDs from the actual face geometry and OpenFOAM cell centres, and compare those values with the recorded `0.035409258` minimum and six-face threshold report. The local cause has not yet been fully established. No mesh repair, mesh regeneration, grid-independence study or CFD validation has been completed as part of this audit.
+
 ## 4. Solver setup and recorded run
 
 The CFD case is [`experiments/CFD-001_Re170k_AoA0/`](experiments/CFD-001_Re170k_AoA0/). Its committed setup uses:
