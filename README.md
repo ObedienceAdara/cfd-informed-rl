@@ -155,9 +155,38 @@ A local comparison of the original and regenerated Gmsh MSH 2.2 files found 231,
 
 The Gmsh physical groups also reconcile with the imported OpenFOAM boundary-patch face counts: `frontAndBack` 422,820; `farfield` 310; `outlet` 100; `inlet` 100; and `airfoil` 642 (423,972 boundary faces in total).
 
+#### Independent reproduction completed
+
+The installed environment reports OpenFOAM Foundation 14, build `14-a4867fc914c1`. The source files inspected locally were:
+
+- `$FOAM_SRC/finiteVolume/interpolation/surfaceInterpolation/surfaceInterpolation/surfaceInterpolation.C`
+- `$FOAM_SRC/meshCheck/polyMeshCheck/polyMeshCheckQuality.C`
+- `$FOAM_SRC/meshCheck/checkMesh.C`
+
+A fresh `checkMesh -allGeometry -allTopology` run reproduced the recorded summary: minimum face-weight metric `0.035409258`, average `0.48816422`, and six faces below `0.05`. The utility exited with status 0 but still printed `Failed 1 mesh checks.`
+
+To avoid relying on the eight-digit precision in the committed `1000/C` field, a separate diagnostic copy of the case was created under the locally ignored `runs/audit/` directory. Its temporary `controlDict` used `writePrecision 16`, and `writeCellCentres` generated a 211,410-cell centre field. The production case's mesh, fields and solver configuration were not changed by this precision step.
+
+A standalone Python reconstruction then read the original mesh's `points`, `faces`, `owner`, `neighbour` and low-weight face set, together with the high-precision OpenFOAM cell centres. It triangulated each planar face polygon to reconstruct its area vector and centroid. The maximum planarity deviation across the six faces was only `5.421e-20 m`.
+
+| Face | Owner | Neighbour | dOwn (m) | dNei (m) | checkMesh metric | FV coefficient |
+|---:|---:|---:|---:|---:|---:|---:|
+| 21006 | 10420 | 19351 | 1.247095089e-4 | 4.577973849e-6 | 0.035409258 | 0.035409258 |
+| 21062 | 10448 | 19072 | 1.251740779e-4 | 2.422183529e-3 | 0.049138793 | 0.950861207 |
+| 21063 | 10449 | 19073 | 1.252451840e-4 | 2.792366480e-3 | 0.042927298 | 0.957072702 |
+| 37856 | 18870 | 19346 | 1.247095089e-4 | 4.577973849e-6 | 0.035409258 | 0.035409258 |
+| 37912 | 18898 | 18927 | 1.251740779e-4 | 2.422183529e-3 | 0.049138793 | 0.950861207 |
+| 37913 | 18899 | 18928 | 1.252451840e-4 | 2.792366480e-3 | 0.042927298 | 0.957072702 |
+
+The reconstructed minimum is `0.035409258140`, differing from the rounded `checkMesh` log value by approximately `1.40e-10`. All six reconstructed values are below `0.05`. The independent result therefore agrees with `checkMesh` to the precision printed in its log.
+
+The results also verify the relationship between the two quantities for these six faces: `min(wFV, 1-wFV)` agrees with the independently calculated `checkMesh` metric to floating-point precision. For faces 21062, 21063, 37912 and 37913, the owner-oriented FV coefficient is approximately 0.951–0.957, while the symmetric quality metric is approximately 0.043–0.049. The low checkMesh value therefore does **not** mean that the raw FV coefficient itself is necessarily near zero.
+
+The projected distances show a marked imbalance across each affected face. This is consistent with the low symmetric quality metric, but it does not yet identify why the local cell geometry has produced that imbalance. In particular, the earlier owner-neighbour/face-normal alignment values of 0.9756–0.9995 do not rule it out: angular alignment and the ratio of the two normal-projected distances measure different geometric properties.
+
 #### Current audit gate
 
-The immediate task is to verify the installed Foundation 14 source, independently reproduce the checkMesh metric for all six face IDs from the actual face geometry and OpenFOAM cell centres, and compare those values with the recorded `0.035409258` minimum and six-face threshold report. The local cause has not yet been fully established. No mesh repair, mesh regeneration, grid-independence study or CFD validation has been completed as part of this audit.
+The formula has been located in the installed source and the six checkMesh values have now been independently reproduced. The next investigation is to calculate the owner/neighbour cell-volume ratios for these six faces and inspect the nearby prism/boundary-layer and trailing-edge cell-size transitions. The separate set of 510 cells with two internal faces also remains to be interpreted. No mesh repair, mesh regeneration, grid-independence study or CFD validation has been completed as part of this audit.
 
 ## 4. Solver setup and recorded run
 
