@@ -133,17 +133,17 @@ OpenFOAM's `writeCellCentres` post-processing function was used to create `1000/
 
 The OpenFOAM 14 source distinguishes two related quantities:
 
-- In `meshCheck::checkFaceWeights`, the mesh-quality check forms projected distances using the face-area vector \`Sf\`, face centre \`Cf\`, owner centre \`Co\` and neighbour centre \`Cn\`:
+- In `meshCheck::checkFaceWeights`, the mesh-quality check forms projected distances using the face-area vector `Sf`, face centre `Cf`, owner centre `Co` and neighbour centre `Cn`:
 
-  \`\`\`text
+  ```text
   dOwn = mag(Sf & (Cf - Co))
   dNei = mag(Sf & (Cn - Cf))
   wCheck = min(dOwn, dNei) / (dOwn + dNei + vSmall)
-  \`\`\`
+  ```
 
-- In `surfaceInterpolation::makeWeights`, the finite-volume interpolation field stores an owner/neighbour-oriented coefficient. For the ordinary, non-degenerate internal-face projection branch, this is \`dNei / (dOwn + dNei)\`.
+- In `surfaceInterpolation::makeWeights`, the finite-volume interpolation field stores an owner/neighbour-oriented coefficient. For the ordinary, non-degenerate internal-face projection branch, this is `dNei / (dOwn + dNei)`.
 
-Consequently, for that ordinary branch, the checkMesh metric is approximately \`min(wFV, 1 - wFV)\`. It is a symmetric measure in the range 0–0.5, whereas the finite-volume interpolation coefficient is oriented by owner/neighbour ordering and lies between 0 and 1. The two should not be reported as though they were the same raw scalar field. The finite-volume implementation also contains a distance-based fallback for its degenerate-projection condition.
+Consequently, for that ordinary branch, the checkMesh metric is approximately `min(wFV, 1 - wFV)`. It is a symmetric measure in the range 0–0.5, whereas the finite-volume interpolation coefficient is oriented by owner/neighbour ordering and lies between 0 and 1. The two should not be reported as though they were the same raw scalar field. The finite-volume implementation also contains a distance-based fallback for its degenerate-projection condition.
 
 This source-level distinction changes the interpretation of the earlier alignment result: a face can have a well-aligned owner-to-neighbour vector and still have a low checkMesh weight if the face centre lies close to one cell centre in the projected-distance measure.
 
